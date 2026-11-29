@@ -299,9 +299,9 @@
     <button class="switch glass-soft" id="pronToggle" aria-pressed="true"><span class="track"></span>Pronunciation</button>
     <span class="speed" id="speedGroup" role="group" aria-label="Listening speed">
       <span class="speed-label">Listen speed</span>
-      <button class="chip speed-chip glass-soft" data-rate="0.6">Slow</button>
       <button class="chip speed-chip glass-soft active" data-rate="1">Normal</button>
-      <button class="chip speed-chip glass-soft" data-rate="1.25">Fast</button>
+      <button class="chip speed-chip glass-soft" data-rate="0.6">Slow</button>
+      <button class="chip speed-chip glass-soft" data-rate="0.4">Slower</button>
     </span>
     <span class="status" id="statusText"></span>
   </div>
@@ -795,7 +795,7 @@ function swapLangs(){
   doTranslate();
 }
 var speakRate=1;
-try{ var savedRate=parseFloat(localStorage.getItem('chiku-speak-rate')); if([0.6,1,1.25].indexOf(savedRate)>-1) speakRate=savedRate; }catch(e){}
+try{ var savedRate=parseFloat(localStorage.getItem('chiku-speak-rate')); if([0.4,0.6,1].indexOf(savedRate)>-1) speakRate=savedRate; }catch(e){}
 function speak(text, langCode){
   if(!text){ showToast('Nothing to listen to yet'); return; }
   if(!('speechSynthesis' in window)){ showToast('Listen is not available on this device'); return; }
