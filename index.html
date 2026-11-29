@@ -137,6 +137,10 @@
     box-shadow:0 1px 4px rgba(0,0,0,.3);transition:left .18s}
   .switch[aria-pressed="true"] .track{background:var(--accent)}
   .switch[aria-pressed="true"] .track::after{left:20px}
+  /* ---- listening speed ---- */
+  .speed{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .speed-label{font-weight:700;font-size:13px;color:var(--faint)}
+  .speed-chip{min-height:37px;padding:7px 12px;font-size:13px}
   .status{font-size:13.5px;color:var(--muted);font-weight:700;display:inline-flex;align-items:center;gap:8px}
   .status.err{color:var(--err)}
   .spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(120,140,130,.4);border-top-color:var(--accent);
@@ -293,6 +297,12 @@
     </button>
     <button class="switch glass-soft" id="smartToggle" aria-pressed="true"><span class="track"></span>Smart target</button>
     <button class="switch glass-soft" id="pronToggle" aria-pressed="true"><span class="track"></span>Pronunciation</button>
+    <span class="speed" id="speedGroup" role="group" aria-label="Listening speed">
+      <span class="speed-label">Listen speed</span>
+      <button class="chip speed-chip glass-soft" data-rate="0.6">Slow</button>
+      <button class="chip speed-chip glass-soft active" data-rate="1">Normal</button>
+      <button class="chip speed-chip glass-soft" data-rate="1.25">Fast</button>
+    </span>
     <span class="status" id="statusText"></span>
   </div>
 
@@ -784,12 +794,15 @@ function swapLangs(){
   if(lastTranslation){ inputText.value=lastTranslation; }
   doTranslate();
 }
+var speakRate=1;
+try{ var savedRate=parseFloat(localStorage.getItem('chiku-speak-rate')); if([0.6,1,1.25].indexOf(savedRate)>-1) speakRate=savedRate; }catch(e){}
 function speak(text, langCode){
   if(!text){ showToast('Nothing to listen to yet'); return; }
   if(!('speechSynthesis' in window)){ showToast('Listen is not available on this device'); return; }
   speechSynthesis.cancel();
   var u=new SpeechSynthesisUtterance(text);
   u.lang = langCode==='hinglish' ? 'hi-IN' : langCode;
+  u.rate=speakRate;
   speechSynthesis.speak(u);
 }
 function speakTarget(){ if(lastRoute) speak(lastTranslation, lastRoute.tgt); else showToast('Nothing to listen to yet'); }
@@ -853,6 +866,14 @@ sourceSel.addEventListener('change',function(){ updateSmartUI(); doTranslate(); 
 targetSel.addEventListener('change',function(){ setSmart(false); markChips(); doTranslate(); });
 smartToggle.addEventListener('click',function(){ setSmart(!smartOn); doTranslate(); });
 pronToggle.addEventListener('click',function(){ setPron(!pronOn); doTranslate(); });
+document.querySelectorAll('#speedGroup .speed-chip').forEach(function(btn){
+  btn.classList.toggle('active', parseFloat(btn.getAttribute('data-rate'))===speakRate);
+  btn.addEventListener('click',function(){
+    speakRate=parseFloat(btn.getAttribute('data-rate'));
+    try{ localStorage.setItem('chiku-speak-rate',String(speakRate)); }catch(e){}
+    document.querySelectorAll('#speedGroup .speed-chip').forEach(function(b){ b.classList.toggle('active', b===btn); });
+  });
+});
 
 /* Floating bar */
 document.getElementById('fbHome').addEventListener('click',function(){
