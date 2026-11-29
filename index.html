@@ -1,0 +1,870 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Chiku's Translator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --ink:#10201a; --muted:#466155; --faint:#6d8578;
+    --accent:#08795a; --accent2:#0aa37c; --accent-ink:#ffffff;
+    --glass:rgba(255,255,255,.52); --glass2:rgba(255,255,255,.38); --glass-deep:rgba(255,255,255,.66);
+    --stroke:rgba(255,255,255,.75); --stroke2:rgba(16,32,26,.09);
+    --field:rgba(255,255,255,.45);
+    --shadow:0 24px 60px -24px rgba(9,43,32,.35), 0 4px 16px -6px rgba(9,43,32,.14);
+    --warn-bg:rgba(255,243,214,.72); --warn-ink:#6d4a08; --err:#b3261e;
+    --chip-on:#0a7a5c;
+    --float-bg:#ffffff; --float-ink:#17211c;
+    --bgbase:#dcefe7;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --ink:#edf7f1; --muted:#a7c2b4; --faint:#7e978a;
+      --accent:#2fd3a3; --accent2:#25b78c; --accent-ink:#03231a;
+      --glass:rgba(16,30,24,.52); --glass2:rgba(20,38,30,.42); --glass-deep:rgba(24,44,35,.62);
+      --stroke:rgba(255,255,255,.16); --stroke2:rgba(255,255,255,.09);
+      --field:rgba(255,255,255,.06);
+      --shadow:0 24px 60px -24px rgba(0,0,0,.75), 0 4px 16px -6px rgba(0,0,0,.5);
+      --warn-bg:rgba(64,50,14,.6); --warn-ink:#f0d48a; --err:#ff9a8a;
+      --chip-on:#2fd3a3;
+      --bgbase:#060f0c;
+    }
+  }
+  html{scroll-behavior:smooth}
+  body{margin:0;color:var(--ink);padding-bottom:128px;min-height:100vh;
+    font-family:"Manrope","Noto Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased;background:var(--bgbase);position:relative;overflow-x:hidden}
+  /* ---- colourful backdrop the glass refracts ---- */
+  .backdrop{position:fixed;inset:0;z-index:-2;overflow:hidden;background:
+    linear-gradient(160deg, #cdeee2 0%, #e6f3ec 34%, #fdeed9 68%, #d9efe8 100%)}
+  @media (prefers-color-scheme: dark){
+    .backdrop{background:linear-gradient(160deg,#04120d 0%, #071a13 38%, #101a12 70%, #050f0c 100%)}
+  }
+  .orb{position:absolute;border-radius:50%;filter:blur(70px);opacity:.75}
+  .orb-a{width:480px;height:480px;left:-120px;top:-140px;background:#3fd9ae}
+  .orb-b{width:420px;height:420px;right:-110px;top:12%;background:#ffc98a}
+  .orb-c{width:460px;height:460px;left:22%;bottom:-220px;background:#7fd8c9}
+  .orb-d{width:260px;height:260px;right:16%;bottom:-90px;background:#ffb3a0}
+  @media (prefers-color-scheme: dark){.orb{opacity:.34}}
+  .grain{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.35) 1px, transparent 1px);background-size:22px 22px;opacity:.25}
+  @media (prefers-color-scheme: dark){.grain{opacity:.07}}
+
+  .wrap{max-width:900px;margin:0 auto;padding:30px 18px 10px}
+
+  /* ---- glass primitives ---- */
+  .glass{background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);
+    border:1px solid var(--stroke);box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,.45)}
+  .glass-soft{background:var(--glass2);-webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%);
+    border:1px solid var(--stroke);box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+
+  /* ---- header ---- */
+  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  h1{font-size:34px;line-height:1.05;margin:0;letter-spacing:-.025em;font-weight:800}
+  h1 em{font-style:normal;color:var(--accent)}
+  .sub{margin:10px 0 0;color:var(--muted);font-size:14.5px;line-height:1.6;max-width:480px;font-family:"Noto Sans",system-ui,sans-serif;font-weight:500}
+  .badge{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:9px 14px;font-size:12.5px;font-weight:700;white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:#22c07a;flex:none;box-shadow:0 0 0 4px rgba(34,192,122,.18)}
+  @media(max-width:640px){h1{font-size:27px}}
+
+  /* ---- quick target chips ---- */
+  .label{font-size:13px;color:var(--muted);font-weight:700;margin:26px 0 10px}
+  .label b{color:var(--ink)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{display:inline-flex;align-items:baseline;gap:7px;border-radius:999px;padding:10px 15px;font:inherit;font-weight:700;
+    font-size:13.5px;cursor:pointer;min-height:42px;color:var(--ink);transition:background .15s,color .15s,transform .1s}
+  .chip .nat{color:var(--faint);font-weight:600;font-size:12.5px;font-family:"Noto Sans",sans-serif}
+  .chip:active{transform:scale(.97)}
+  .chip.active{background:var(--chip-on);color:#fff;border-color:transparent}
+  @media (prefers-color-scheme: dark){.chip.active{color:#03231a}}
+  .chip.active .nat{color:inherit;opacity:.75}
+
+  /* ---- translator panel ---- */
+  .panel{border-radius:30px;margin-top:20px;padding:16px;position:relative}
+  .langbar{display:flex;align-items:center;gap:10px}
+  .selwrap{position:relative;flex:1}
+  .selwrap svg{position:absolute;right:14px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted)}
+  select{width:100%;appearance:none;-webkit-appearance:none;border:1px solid var(--stroke2);background:var(--field);
+    color:var(--ink);border-radius:18px;padding:14px 38px 14px 16px;font:inherit;font-weight:700;font-size:15px;min-height:54px;cursor:pointer;
+    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .swap{width:50px;height:50px;flex:none;border-radius:50%;border:1px solid var(--stroke);cursor:pointer;display:grid;place-items:center;
+    background:var(--glass-deep);color:var(--accent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    box-shadow:0 8px 20px -8px rgba(9,43,32,.35);transition:transform .3s}
+  .swap:active{transform:rotate(180deg) scale(.94)}
+  .io{margin-top:14px;border-radius:22px;padding:18px;background:var(--field);border:1px solid var(--stroke2)}
+  .io-head{display:flex;align-items:center;gap:8px;min-height:38px;margin-bottom:8px}
+  .io-title{font-weight:800;font-size:11.5px;letter-spacing:.09em;color:var(--muted);text-transform:uppercase}
+  .detect{font-size:12px;color:var(--accent);font-weight:700;background:rgba(47,211,163,.16);border:1px solid rgba(47,211,163,.3);
+    border-radius:999px;padding:5px 11px;display:none}
+  .detect.show{display:inline-block}
+  .tools{display:flex;gap:6px;margin-left:auto}
+  .iconbtn{width:38px;height:38px;border-radius:12px;border:1px solid var(--stroke2);background:var(--glass2);color:var(--muted);
+    cursor:pointer;display:grid;place-items:center;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:color .15s}
+  .iconbtn:hover{color:var(--ink)}
+  textarea{width:100%;border:0;resize:vertical;min-height:110px;background:transparent;color:var(--ink);
+    font-family:"Noto Sans",system-ui,sans-serif;font-size:20px;line-height:1.6;outline:none;padding:0}
+  textarea::placeholder{color:var(--faint)}
+  .divider{display:flex;align-items:center;gap:12px;margin:16px 2px;color:var(--faint)}
+  .divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--stroke2)}
+  .divider svg{flex:none;color:var(--accent)}
+  .output{font-size:21px;line-height:1.65;white-space:pre-wrap;word-break:break-word;
+    font-family:"Noto Sans",system-ui,sans-serif;min-height:96px;font-weight:600}
+  .output.empty{color:var(--faint);font-size:17px;font-weight:500}
+  .pron{margin-top:14px;border-top:1px dashed var(--stroke2);padding-top:11px;font-size:14px;line-height:1.55;color:var(--muted);
+    font-family:"Noto Sans",sans-serif}
+  .pron b{color:var(--ink);font-family:"Manrope",sans-serif;font-size:11px;text-transform:uppercase;letter-spacing:.08em;display:block;margin-bottom:3px}
+  .meta{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;color:var(--faint);font-size:12.5px;flex-wrap:wrap;font-weight:600}
+  .route{font-weight:700;color:var(--muted)}
+
+  /* ---- controls ---- */
+  .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+  .btn{border:0;border-radius:20px;padding:0 30px;font:inherit;font-weight:800;cursor:pointer;min-height:56px;font-size:16px;
+    display:inline-flex;align-items:center;gap:10px;transition:transform .1s;letter-spacing:.01em}
+  .btn:active{transform:scale(.97)}
+  .btn-primary{background:linear-gradient(135deg,var(--accent2),var(--accent));color:var(--accent-ink);
+    box-shadow:0 14px 30px -10px rgba(8,121,90,.55), inset 0 1px 0 rgba(255,255,255,.35)}
+  @media(max-width:560px){.btn-primary{flex:1;justify-content:center}}
+  .switch{display:inline-flex;align-items:center;gap:10px;border-radius:999px;padding:8px 15px 8px 9px;font:inherit;font-weight:700;
+    font-size:13.5px;cursor:pointer;min-height:52px;color:var(--ink)}
+  .switch .track{width:40px;height:23px;border-radius:999px;background:rgba(120,140,130,.4);position:relative;flex:none;transition:background .18s}
+  .switch .track::after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#fff;
+    box-shadow:0 1px 4px rgba(0,0,0,.3);transition:left .18s}
+  .switch[aria-pressed="true"] .track{background:var(--accent)}
+  .switch[aria-pressed="true"] .track::after{left:20px}
+  .status{font-size:13.5px;color:var(--muted);font-weight:700;display:inline-flex;align-items:center;gap:8px}
+  .status.err{color:var(--err)}
+  .spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(120,140,130,.4);border-top-color:var(--accent);
+    animation:sp .7s linear infinite;flex:none}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .smartnote{border-radius:18px;padding:13px 16px;font-size:13.5px;line-height:1.6;margin-top:14px;
+    font-family:"Noto Sans",sans-serif;background:var(--warn-bg);color:var(--warn-ink);
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--stroke)}
+
+  /* ---- cards row ---- */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .box{border-radius:24px;padding:19px}
+  .box h2{font-size:15.5px;margin:0 0 4px;font-weight:800}
+  .box>p{margin:0 0 8px;color:var(--muted);font-size:13px;line-height:1.55;font-family:"Noto Sans",sans-serif;font-weight:500}
+  .ex{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--stroke2);background:transparent;color:var(--ink);
+    padding:12px 2px;cursor:pointer;font:inherit}
+  .ex:first-of-type{border-top:0}
+  .ex b{display:block;font-size:12px;color:var(--accent);margin-bottom:3px;font-weight:800}
+  .ex span{font-size:14px;line-height:1.5;font-family:"Noto Sans",sans-serif;display:block}
+  .hist-item{border-top:1px solid var(--stroke2);padding:11px 2px;cursor:pointer}
+  .hist-item:first-of-type{border-top:0}
+  .hist-item .langs{font-size:11px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:.06em}
+  .hist-item .from{font-size:13.5px;color:var(--muted);line-height:1.5;font-family:"Noto Sans",sans-serif;margin-top:3px}
+  .hist-item .to{font-size:14.5px;font-weight:700;line-height:1.5;margin-top:1px;font-family:"Noto Sans",sans-serif}
+  .empty-note{color:var(--faint);font-size:13.5px;line-height:1.55;font-family:"Noto Sans",sans-serif;margin:6px 0 2px}
+
+  /* ---- language notes ---- */
+  .notes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
+  @media(max-width:760px){.notes{grid-template-columns:1fr 1fr}}
+  @media(max-width:480px){.notes{grid-template-columns:1fr}}
+  .note{border-radius:20px;padding:16px}
+  .note .nat{font-family:"Noto Sans",sans-serif;font-size:21px;font-weight:700;line-height:1.2}
+  .note b{display:block;font-size:13px;margin:7px 0 4px}
+  .note span{color:var(--muted);font-size:13px;line-height:1.55;display:block;font-family:"Noto Sans",sans-serif;font-weight:500}
+  footer{color:var(--muted);font-size:12.5px;line-height:1.65;margin:20px 2px 0;font-family:"Noto Sans",sans-serif;font-weight:500}
+
+  /* ---- floating bar (iPhone style, white pill) ---- */
+  .floating-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:50;
+    width:min(430px,calc(100vw - 24px));background:var(--float-bg);color:var(--float-ink);border-radius:999px;
+    box-shadow:0 18px 40px rgba(6,25,18,.35),0 2px 8px rgba(6,25,18,.16);padding:8px;
+    display:flex;align-items:center;justify-content:space-between;gap:2px;border:1px solid rgba(0,0,0,.06)}
+  .fb-btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:transparent;border:0;
+    color:#4a554e;cursor:pointer;border-radius:999px;min-height:54px;padding:6px 2px;font:inherit}
+  .fb-btn .tx{font-size:10.5px;font-weight:700;letter-spacing:.02em}
+  .fb-btn:active{background:#eef1ee}
+  .fb-main{flex:none;width:58px;height:58px;border-radius:50%;background:linear-gradient(135deg,#0aa37c,#08795a);color:#fff;display:grid;place-items:center;border:0;
+    cursor:pointer;box-shadow:0 10px 20px rgba(8,121,90,.42);margin:0 3px;transition:transform .1s}
+  .fb-main:active{transform:scale(.94)}
+  .toast{position:fixed;left:50%;transform:translateX(-50%) translateY(16px);bottom:98px;z-index:60;background:rgba(14,24,19,.88);color:#fff;
+    -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+    padding:11px 19px;border-radius:999px;font-size:13.5px;font-weight:700;opacity:0;pointer-events:none;transition:.25s;
+    display:flex;align-items:center;gap:8px;box-shadow:0 12px 26px rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.18)}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  @media(max-width:640px){
+    .wrap{padding-top:18px}
+    .badge{display:none}
+    .sub{font-size:13px;line-height:1.5;margin-top:6px}
+    .label{margin:12px 0 8px}
+    .chips{gap:6px}
+    .chip{min-height:37px;padding:7px 11px;font-size:12.5px}
+    .panel{margin-top:10px;padding:10px;border-radius:24px}
+    .io{padding:12px;margin-top:8px;border-radius:18px}
+    .io-head{min-height:34px;margin-bottom:4px}
+    select{font-size:13px;padding:11px 29px 11px 12px;min-height:45px;border-radius:14px}
+    .selwrap svg{right:10px}
+    .swap{width:44px;height:44px}
+    textarea{min-height:66px;font-size:18px}
+    .output{min-height:84px;font-size:19px}
+    .meta{margin-top:6px}
+    .divider{margin:5px 2px}
+    .controls{margin-top:12px}
+  }
+  button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="backdrop" aria-hidden="true">
+  <div class="orb orb-a"></div><div class="orb orb-b"></div><div class="orb orb-c"></div><div class="orb orb-d"></div>
+  <div class="grain"></div>
+</div>
+
+<div class="wrap" id="top">
+  <div class="top">
+    <div>
+      <h1>Say it in <em>any language.</em></h1>
+      <p class="sub">Type or paste anything — the language is detected automatically, and the meaning, tone and idioms are kept, not just the words.</p>
+    </div>
+    <div class="badge glass-soft"><span class="dot"></span> Private group · 5–6 friends only</div>
+  </div>
+
+  <p class="label"><b>Quick target</b> — tap a language to translate into it</p>
+  <div class="chips" id="priorityChips"></div>
+
+  <section class="panel glass" aria-label="Translator">
+    <div class="langbar">
+      <div class="selwrap">
+        <select id="sourceSel" aria-label="Source language"></select>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </div>
+      <button class="swap" id="swapBtn" aria-label="Swap languages" title="Swap languages">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg>
+      </button>
+      <div class="selwrap">
+        <select id="targetSel" aria-label="Target language"></select>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </div>
+    </div>
+
+    <div class="io">
+      <div class="io-head">
+        <span class="io-title">Your text</span>
+        <span class="detect" id="detectLabel"></span>
+        <span class="tools">
+          <button class="iconbtn" id="pasteBtn" title="Paste from clipboard" aria-label="Paste from clipboard">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+          </button>
+          <button class="iconbtn" id="speakInBtn" title="Listen to original" aria-label="Listen to original">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/></svg>
+          </button>
+          <button class="iconbtn" id="clearBtn" title="Clear" aria-label="Clear text">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </span>
+      </div>
+      <textarea id="inputText" placeholder="Type or paste text here…&#10;Example: Kal main Bangkok ja raha hoon" aria-label="Text to translate"></textarea>
+      <div class="meta"><span id="charCount">0 characters</span><span>Translates as you type</span></div>
+
+      <div class="divider" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+      </div>
+
+      <div class="io-head">
+        <span class="io-title">Translation</span>
+        <span class="tools">
+          <button class="iconbtn" id="speakOutBtn" title="Listen to translation" aria-label="Listen to translation">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/></svg>
+          </button>
+          <button class="iconbtn" id="copyBtn" title="Copy translation" aria-label="Copy translation">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
+        </span>
+      </div>
+      <div class="output empty" id="outputText">Your translation will appear here.</div>
+      <div class="pron" id="pronBox" hidden><b>Pronunciation</b><span id="pronText"></span></div>
+      <div class="meta"><span class="route" id="routeLabel">Smart target is on</span><span id="engineLabel"></span></div>
+    </div>
+  </section>
+
+  <div class="controls">
+    <button class="btn btn-primary" id="translateBtn">Translate
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+    </button>
+    <button class="switch glass-soft" id="smartToggle" aria-pressed="true"><span class="track"></span>Smart target</button>
+    <button class="switch glass-soft" id="pronToggle" aria-pressed="true"><span class="track"></span>Pronunciation</button>
+    <span class="status" id="statusText"></span>
+  </div>
+
+  <div class="smartnote" id="smartNote"><b>Smart target:</b> Hindi / Hinglish text → English. Anything else → Hindi. Pick a target language above anytime to override it.</div>
+
+  <div class="grid">
+    <div class="box glass">
+      <h2>Try an example</h2>
+      <p>Tap one — it fills the box and translates instantly.</p>
+      <div id="examples"></div>
+    </div>
+    <div class="box glass">
+      <h2>Recent in this session</h2>
+      <p>Kept only while this page is open. Tap one to load it again.</p>
+      <div id="historyList"><p class="empty-note">Nothing translated yet in this session.</p></div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note glass-soft"><span class="nat">ไทย</span><b>Thai</b><span>Natural Thai script with correct tone marks. Polite ครับ / ค่ะ for formal text, relaxed for friends.</span></div>
+    <div class="note glass-soft"><span class="nat">Tiếng Việt</span><b>Vietnamese</b><span>Full diacritics, always. Friendly bạn / mình pronouns for chat between friends.</span></div>
+    <div class="note glass-soft"><span class="nat">हिन्दी</span><b>Hindi</b><span>Simple spoken Hindi in Devanagari. Pick “Hinglish” as the target for Hindi in Roman letters.</span></div>
+    <div class="note glass-soft"><span class="nat">日本語</span><b>Japanese</b><span>Politeness matched to your tone — casual, です・ます, or keigo — with natural kanji and kana.</span></div>
+    <div class="note glass-soft"><span class="nat">中文</span><b>Chinese</b><span>Simplified by default, natural modern phrasing. Traditional is in the list when you need it.</span></div>
+    <div class="note glass-soft"><span class="nat">English</span><b>English</b><span>Clear, everyday English that matches the original tone — casual stays casual, formal stays formal.</span></div>
+  </div>
+
+  <footer>Names, numbers, emojis, links and line breaks are kept exactly as you wrote them. Long text is translated in full, never shortened.</footer>
+</div>
+
+<!-- iPhone-style white floating bar -->
+<nav class="floating-bar" aria-label="Quick bar">
+  <button class="fb-btn" id="fbHome">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 22v-8h6v8"/></svg>
+    <span class="tx">Home</span>
+  </button>
+  <button class="fb-btn" id="fbSwap">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg>
+    <span class="tx">Swap</span>
+  </button>
+  <button class="fb-main" id="fbTranslate" aria-label="Translate now">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+  </button>
+  <button class="fb-btn" id="fbCopy">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+    <span class="tx">Copy</span>
+  </button>
+  <button class="fb-btn" id="fbSpeak">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/></svg>
+    <span class="tx">Listen</span>
+  </button>
+</nav>
+<div class="toast" id="toast">Copied</div>
+
+<script>
+var LANGS = [
+  {code:'en', name:'English', native:'English'},
+  {code:'hi', name:'Hindi', native:'हिन्दी'},
+  {code:'hinglish', name:'Hinglish (Roman Hindi)', native:'Hindi in Roman letters'},
+  {code:'th', name:'Thai', native:'ไทย'},
+  {code:'vi', name:'Vietnamese', native:'Tiếng Việt'},
+  {code:'ja', name:'Japanese', native:'日本語'},
+  {code:'zh-CN', name:'Chinese (Simplified)', native:'简体中文'},
+  {code:'zh-TW', name:'Chinese (Traditional)', native:'繁體中文'},
+  {code:'ko', name:'Korean', native:'한국어'},
+  {code:'es', name:'Spanish', native:'Español'},
+  {code:'fr', name:'French', native:'Français'},
+  {code:'de', name:'German', native:'Deutsch'},
+  {code:'it', name:'Italian', native:'Italiano'},
+  {code:'pt', name:'Portuguese', native:'Português'},
+  {code:'ru', name:'Russian', native:'Русский'},
+  {code:'uk', name:'Ukrainian', native:'Українська'},
+  {code:'ar', name:'Arabic', native:'العربية'},
+  {code:'fa', name:'Persian', native:'فارسی'},
+  {code:'ur', name:'Urdu', native:'اردو'},
+  {code:'bn', name:'Bengali', native:'বাংলা'},
+  {code:'mr', name:'Marathi', native:'मराठी'},
+  {code:'pa', name:'Punjabi', native:'ਪੰਜਾਬੀ'},
+  {code:'gu', name:'Gujarati', native:'ગુજરાતી'},
+  {code:'ta', name:'Tamil', native:'தமிழ்'},
+  {code:'te', name:'Telugu', native:'తెలుగు'},
+  {code:'kn', name:'Kannada', native:'ಕನ್ನಡ'},
+  {code:'ml', name:'Malayalam', native:'മലയാളം'},
+  {code:'ne', name:'Nepali', native:'नेपाली'},
+  {code:'si', name:'Sinhala', native:'සිංහල'},
+  {code:'my', name:'Burmese', native:'မြန်မာ'},
+  {code:'km', name:'Khmer', native:'ខ្មែរ'},
+  {code:'lo', name:'Lao', native:'ລາວ'},
+  {code:'id', name:'Indonesian', native:'Bahasa Indonesia'},
+  {code:'ms', name:'Malay', native:'Bahasa Melayu'},
+  {code:'fil', name:'Filipino', native:'Filipino'},
+  {code:'tr', name:'Turkish', native:'Türkçe'},
+  {code:'nl', name:'Dutch', native:'Nederlands'},
+  {code:'pl', name:'Polish', native:'Polski'},
+  {code:'sv', name:'Swedish', native:'Svenska'},
+  {code:'sw', name:'Swahili', native:'Kiswahili'}
+];
+var PRIORITY = ['th','vi','hi','en','ja','zh-CN','zh-TW'];
+var HINGLISH_WORDS = ['hai','hain','kya','kyu','kyun','nahi','nhi','mera','meri','mere','tera','teri','mujhe','tumhe','aap','hum','kal','aaj','abhi','kaha','kahan','kaise','kab','bhai','yaar','acha','accha','theek','thik','kar','karo','raha','rahi','rahe','tha','thi','hoga','chahiye','wala','wali','bahut','bohot','aur','bhi','toh','na','mat','kuch','gaya','gayi','aaya','aayi','jao','rha','rhi','kr','ke','ka','ki','me','mein','se','pe','par','ko','ne','ho','hu','hun','he','krna','karna','hona','dena','lena','bata','batao','samajh','lagta','matlab','paisa','paise','ghar','kaam','dost','khana','pani','chalo','ruk','sun','dekh','bol','arre','arey','kyunki','isliye','shayad','pakka','bilkul','zaroor','tum','mai','main','yeh','woh','kuchh','hogaya'];
+
+var sourceSel=document.getElementById('sourceSel'), targetSel=document.getElementById('targetSel'),
+    inputText=document.getElementById('inputText'), outputText=document.getElementById('outputText'),
+    detectLabel=document.getElementById('detectLabel'), statusText=document.getElementById('statusText'),
+    charCount=document.getElementById('charCount'), routeLabel=document.getElementById('routeLabel'),
+    engineLabel=document.getElementById('engineLabel'), pronBox=document.getElementById('pronBox'),
+    pronText=document.getElementById('pronText'),
+    smartToggle=document.getElementById('smartToggle'), pronToggle=document.getElementById('pronToggle'),
+    smartNote=document.getElementById('smartNote');
+
+var smartOn=true, pronOn=true;
+var lastDetected=null, lastTranslation='', lastRoute=null, history=[], debounce=null, reqId=0;
+
+function langName(code){ if(!code) return ''; for(var i=0;i<LANGS.length;i++){ if(LANGS[i].code===code) return LANGS[i].name; } return code; }
+function fillSelects(){
+  var s='<option value="auto">Auto-detect</option>';
+  LANGS.forEach(function(l){ s+='<option value="'+l.code+'">'+l.name+' — '+l.native+'</option>'; });
+  sourceSel.innerHTML=s; sourceSel.value='auto';
+  var t='';
+  LANGS.forEach(function(l){ t+='<option value="'+l.code+'">'+l.name+' — '+l.native+'</option>'; });
+  targetSel.innerHTML=t; targetSel.value='hi';
+}
+function buildChips(){
+  var box=document.getElementById('priorityChips'), html='';
+  PRIORITY.forEach(function(code){ var l=LANGS.filter(function(x){return x.code===code})[0]; html+='<button class="chip glass-soft" data-code="'+code+'">'+l.name+' <span class="nat">'+l.native+'</span></button>'; });
+  html+='<button class="chip glass-soft" data-code="hinglish">Hinglish <span class="nat">Roman Hindi</span></button>';
+  box.innerHTML=html;
+  box.querySelectorAll('.chip').forEach(function(ch){
+    ch.addEventListener('click',function(){
+      targetSel.value=ch.getAttribute('data-code'); setSmart(false); markChips(); doTranslate();
+    });
+  });
+  markChips();
+}
+function markChips(){
+  document.querySelectorAll('#priorityChips .chip').forEach(function(ch){
+    ch.classList.toggle('active', ch.getAttribute('data-code')===targetSel.value);
+  });
+}
+function setSmart(v){ smartOn=v; smartToggle.setAttribute('aria-pressed', v?'true':'false'); updateSmartUI(); }
+function setPron(v){ pronOn=v; pronToggle.setAttribute('aria-pressed', v?'true':'false'); }
+function updateSmartUI(){
+  smartNote.style.display = smartOn ? 'block':'none';
+  routeLabel.textContent = smartOn ? 'Smart target is on' : ((sourceSel.value==='auto'?'Auto':langName(sourceSel.value))+' → '+langName(targetSel.value));
+}
+function isHinglish(text){
+  var words=text.toLowerCase().replace(/[^a-z\s']/g,' ').split(/\s+/).filter(Boolean);
+  if(!words.length) return false;
+  var hits=0; words.forEach(function(w){ if(HINGLISH_WORDS.indexOf(w)>-1) hits++; });
+  return hits>=2 || (words.length<=5 && hits>=1);
+}
+function scriptDetect(text){
+  if(/[\u0900-\u097F]/.test(text)) return 'hi';
+  if(/[\u0E00-\u0E7F]/.test(text)) return 'th';
+  if(/[\u3040-\u30FF]/.test(text)) return 'ja';
+  if(/[\u4E00-\u9FFF]/.test(text)) return 'zh-CN';
+  if(/[\uAC00-\uD7AF]/.test(text)) return 'ko';
+  if(/[\u0400-\u04FF]/.test(text)) return 'ru';
+  if(/[\u0600-\u06FF]/.test(text)) return 'ar';
+  return null;
+}
+function resolveRoute(text){
+  var src=sourceSel.value;
+  var script=scriptDetect(text);
+  var hinglish=!script && isHinglish(text);
+  var effSrc, apiSrc;
+  if(src==='auto'){ effSrc=script||(hinglish?'hi':null); apiSrc='auto'; }
+  else if(src==='hinglish'){ effSrc='hi'; apiSrc='auto'; }
+  else { effSrc=src; apiSrc=src; }
+  var tgt=targetSel.value;
+  if(smartOn && src==='auto'){ tgt=(effSrc==='hi'||hinglish)?'en':'hi'; }
+  return {apiSrc:apiSrc, effSrc:effSrc, tgt:tgt, hinglish:hinglish, script:script};
+}
+function showToast(msg){
+  var t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  setTimeout(function(){ t.classList.remove('show'); },1800);
+}
+function setStatus(msg,err,spin){
+  statusText.className='status'+(err?' err':'');
+  statusText.innerHTML='';
+  if(spin){ var s=document.createElement('span'); s.className='spin'; statusText.appendChild(s); }
+  if(msg) statusText.appendChild(document.createTextNode(msg));
+}
+
+/* ---------- Devanagari -> Roman (for Hinglish output + Hindi pronunciation) ---------- */
+var DEVA_IND={'अ':'a','आ':'aa','इ':'i','ई':'ee','उ':'u','ऊ':'oo','ऋ':'ri','ए':'e','ऐ':'ai','ओ':'o','औ':'au'};
+var DEVA_CONS={'क':'k','ख':'kh','ग':'g','घ':'gh','ङ':'ng','च':'ch','छ':'chh','ज':'j','झ':'jh','ञ':'ny','ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n','प':'p','फ':'ph','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'v','श':'sh','ष':'sh','स':'s','ह':'h'};
+var DEVA_MATRA={'ा':'aa','ि':'i','ी':'ee','ु':'u','ू':'oo','ृ':'ri','े':'e','ै':'ai','ो':'o','ौ':'au','ॉ':'o','ॅ':'e'};
+var DEVA_DIGIT={'०':'0','१':'1','२':'2','३':'3','४':'4','५':'5','६':'6','७':'7','८':'8','९':'9'};
+function devaToRoman(s){
+  var out='', i=0;
+  while(i<s.length){
+    var c=s[i];
+    if(DEVA_CONS[c]!==undefined){
+      var base=DEVA_CONS[c], nxt=s[i+1];
+      if(nxt==='्'){ out+=base; i+=2; }
+      else if(DEVA_MATRA[nxt]!==undefined){ out+=base+DEVA_MATRA[nxt]; i+=2; }
+      else if(nxt==='़'){ var after=s[i+2];
+        if(after && DEVA_MATRA[after]!==undefined){ out+=base+DEVA_MATRA[after]; i+=3; }
+        else { out+=base+'a'; i+=2; } }
+      else { out+=base+'a'; i+=1; }
+    }
+    else if(DEVA_IND[c]!==undefined){ out+=DEVA_IND[c]; i+=1; }
+    else if(c==='ं'||c==='ँ'){ out+='n'; i+=1; }
+    else if(c==='ः'){ out+='h'; i+=1; }
+    else if(c==='्'||c==='़'){ i+=1; }
+    else if(DEVA_MATRA[c]!==undefined){ out+=DEVA_MATRA[c]; i+=1; }
+    else if(DEVA_DIGIT[c]!==undefined){ out+=DEVA_DIGIT[c]; i+=1; }
+    else if(c==='।'){ out+='.'; i+=1; }
+    else { out+=c; i+=1; }
+  }
+  return out;
+}
+
+/* ---------- Offline basics ----------
+   Last-resort dictionary for everyday words and phrases in the group's
+   main languages. Only used when every online engine is unreachable, so
+   greetings and basics never come back blank. Columns: en, hi, th, vi, ja, zh-CN */
+var BASIC_LANGS=['en','hi','th','vi','ja','zh-CN'];
+var BASICS=[
+  ['Hello','नमस्ते','สวัสดี','Xin chào','こんにちは','你好'],
+  ['Hi','नमस्ते','สวัสดี','Chào bạn','こんにちは','你好'],
+  ['Thank you','धन्यवाद','ขอบคุณ','Cảm ơn','ありがとうございます','谢谢'],
+  ['Thank you very much','बहुत-बहुत धन्यवाद','ขอบคุณมาก','Cảm ơn bạn rất nhiều','どうもありがとうございます','非常感谢'],
+  ['Good morning','सुप्रभात','สวัสดีตอนเช้า','Chào buổi sáng','おはようございます','早上好'],
+  ['Good afternoon','नमस्ते','สวัสดีตอนบ่าย','Chào buổi chiều','こんにちは','下午好'],
+  ['Good evening','शुभ संध्या','สวัสดีตอนเย็น','Chào buổi tối','こんばんは','晚上好'],
+  ['Good night','शुभ रात्रि','ราตรีสวัสดิ์','Chúc ngủ ngon','おやすみなさい','晚安'],
+  ['How are you?','आप कैसे हैं?','คุณสบายดีไหม?','Bạn khỏe không?','お元気ですか？','你好吗？'],
+  ['I am fine','मैं ठीक हूँ','ฉันสบายดี','Tôi khỏe','元気です','我很好'],
+  ['Please','कृपया','กรุณา','Làm ơn','お願いします','请'],
+  ['Sorry','माफ़ कीजिए','ขอโทษ','Xin lỗi','ごめんなさい','对不起'],
+  ['Excuse me','क्षमा कीजिए','ขอโทษ','Xin lỗi','すみません','打扰一下'],
+  ['Yes','हाँ','ใช่','Vâng','はい','是的'],
+  ['No','नहीं','ไม่','Không','いいえ','不'],
+  ['Okay','ठीक है','ตกลง','Được','わかりました','好的'],
+  ['Goodbye','अलविदा','ลาก่อน','Tạm biệt','さようなら','再见'],
+  ['Welcome','स्वागत है','ยินดีต้อนรับ','Chào mừng','ようこそ','欢迎'],
+  ['Help!','मदद कीजिए!','ช่วยด้วย!','Cứu tôi với!','助けて！','救命！'],
+  ['Water','पानी','น้ำ','Nước','水','水'],
+  ['Food','खाना','อาหาร','Thức ăn','食べ物','食物'],
+  ['Today','आज','วันนี้','Hôm nay','今日','今天'],
+  ['Tomorrow','कल','พรุ่งนี้','Ngày mai','明日','明天'],
+  ['I love you','मैं तुमसे प्यार करता हूँ','ฉันรักคุณ','Tôi yêu bạn','愛しています','我爱你'],
+  ['How much is this?','यह कितने का है?','อันนี้เท่าไหร่?','Cái này bao nhiêu tiền?','これはいくらですか？','这个多少钱？'],
+  ['Where is the toilet?','शौचालय कहाँ है?','ห้องน้ำอยู่ที่ไหน?','Nhà vệ sinh ở đâu?','トイレはどこですか？','洗手间在哪里？'],
+  ['I do not understand','मुझे समझ नहीं आया','ฉันไม่เข้าใจ','Tôi không hiểu','わかりません','我不明白'],
+  ['Congratulations','बधाई हो','ยินดีด้วย','Chúc mừng','おめでとうございます','恭喜']
+];
+var BASIC_ALIASES={
+  'namaste':0,'namaskar':0,'hello ji':0,
+  'dhanyavaad':2,'shukriya':2,'dhanyavad':2,
+  'bahut dhanyavaad':3,'bahut shukriya':3,
+  'kaise ho':8,'aap kaise hain':8,'tum kaise ho':8,'kaisa hai':8,
+  'main theek hoon':9,'mai thik hu':9,'main thik hoon':9,'me thik hu':9,
+  'kripya':10,'please karo':10,
+  'maaf karo':11,'maaf kijiye':11,'sorry yaar':11,
+  'haan':13,'ha':13,'ji':13,
+  'nahi':14,'na':14,'nahin':14,
+  'theek hai':15,'thik hai':15,'ok':15,
+  'alvida':16,'bye':16,'bye bye':16,'tata':16,
+  'madad karo':18,'madad':18,'help karo':18,
+  'pani':19,'paani':19,
+  'khana':20,
+  'aaj':21,
+  'kal':22,
+  'main tumse pyar karta hoon':23,'mai tumse pyar karta hu':23,
+  'ye kitne ka hai':24,'kitne ka hai':24,'kitna paisa':24,
+  'samajh nahi aaya':26,'samajh nahi aya':26,'samajh nahi aata':26,
+  'badhai ho':27,'badhai':27
+};
+function normKey(s){ return s.toLowerCase().replace(/[?!।.!,'"’‘“”()\-–—:;]/g,' ').replace(/\s+/g,' ').trim(); }
+function offlineBasic(text, tgt){
+  var ti=BASIC_LANGS.indexOf(tgt==='hinglish'?'hi':tgt);
+  if(ti<0) return null;
+  var key=normKey(text), rowIdx=-1;
+  if(BASIC_ALIASES[key]!==undefined) rowIdx=BASIC_ALIASES[key];
+  if(rowIdx<0){
+    for(var r=0;r<BASICS.length;r++){
+      for(var c=0;c<BASIC_LANGS.length;c++){
+        if(normKey(BASICS[r][c])===key){ rowIdx=r; break; }
+      }
+      if(rowIdx>=0) break;
+    }
+  }
+  if(rowIdx<0) return null;
+  var out=BASICS[rowIdx][ti];
+  if(tgt==='hinglish') out=devaToRoman(out);
+  return {text:out, detected:null, engine:'Offline basics'};
+}
+</script>
+
+<script>
+/* ---------- Translation engines ----------
+   Why the last builds failed on the phone: they relied on Google's
+   client=gtx / dict-chrome-ex endpoints, which Google rate-blocks with
+   a "Sorry… automated queries" page (HTTP 429) for many networks, and
+   on MyMemory, whose free daily quota runs out and returns a warning
+   instead of a translation. This build tries, in order:
+     1. Google Translate with client=at — the client the Android
+        Translate app itself uses; verified live for hi→th, auto→th,
+        en→hi and Hinglish→en. Tried on three Google hosts.
+     2. The dict-chrome-ex endpoint on three hosts (previous engine).
+     3. client=gtx (works from some networks even when others block).
+     4. MyMemory (quota warnings rejected, never shown as output).
+     5. The offline basics dictionary above.
+   First success wins; the engine that answered is shown under the
+   translation so a failure is never silent again. */
+var AT_HOSTS=['https://translate.googleapis.com','https://clients5.google.com','https://translate.google.com'];
+var DICT_HOSTS=['https://clients5.google.com','https://translate.googleapis.com','https://translate.google.com'];
+
+function fetchTimeout(url,ms){
+  var ctrl=('AbortController' in window)?new AbortController():null;
+  var timer=ctrl?setTimeout(function(){ ctrl.abort(); },ms):null;
+  var opts={method:'GET'};
+  if(ctrl) opts.signal=ctrl.signal;
+  return fetch(url,opts).then(function(r){ if(timer)clearTimeout(timer); return r; },
+    function(e){ if(timer)clearTimeout(timer); throw e; });
+}
+function getJSON(url,ms){
+  return fetchTimeout(url,ms||9000).then(function(r){
+    if(!r.ok) throw new Error('http-'+r.status);
+    return r.text();
+  }).then(function(body){
+    if(body.charAt(0)!=='[' && body.charAt(0)!=='{') throw new Error('blocked');
+    return JSON.parse(body);
+  });
+}
+/* translate_a/single format: [[["trans","orig",…],…], null, "detected", …] */
+function parseSingle(data){
+  if(!data || !data[0]) throw new Error('empty');
+  var text='', i;
+  for(i=0;i<data[0].length;i++){ var seg=data[0][i]; if(seg && seg[0]) text+=seg[0]; }
+  if(!text) throw new Error('empty');
+  return {text:text, detected:(typeof data[2]==='string'?data[2]:null)};
+}
+/* translate_a/t format: ["trans"] or [["trans","detected"]] */
+function parseDict(data){
+  if(!data||!data.length) throw new Error('empty');
+  var f=data[0], text='', det=null, i, seg;
+  if(typeof f==='string'){
+    for(i=0;i<data.length;i++){ if(typeof data[i]==='string') text+=data[i]; }
+  } else if(f && typeof f==='object'){
+    for(i=0;i<data.length;i++){ seg=data[i];
+      if(seg && typeof seg==='object'){ text+=(seg[0]||''); if(!det && seg[1]) det=seg[1]; }
+      else if(typeof seg==='string'){ text+=seg; } }
+  }
+  if(!text) throw new Error('empty');
+  return {text:text, detected:det};
+}
+function googleAT(text,sl,tl,idx){
+  if(idx>=AT_HOSTS.length) return Promise.reject(new Error('at-down'));
+  var url=AT_HOSTS[idx]+'/translate_a/single?client=at&sl='+encodeURIComponent(sl)+'&tl='+encodeURIComponent(tl)+'&dt=t&ie=UTF-8&oe=UTF-8&q='+encodeURIComponent(text);
+  return getJSON(url,9000).then(function(d){ var r=parseSingle(d); r.engine='Google Translate'; return r; })
+    .catch(function(){ return googleAT(text,sl,tl,idx+1); });
+}
+function googleDict(text,sl,tl,idx){
+  if(idx>=DICT_HOSTS.length) return Promise.reject(new Error('dict-down'));
+  var url=DICT_HOSTS[idx]+'/translate_a/t?client=dict-chrome-ex&sl='+encodeURIComponent(sl)+'&tl='+encodeURIComponent(tl)+'&q='+encodeURIComponent(text);
+  return getJSON(url,9000).then(function(d){ var r=parseDict(d); r.engine='Google Translate'; return r; })
+    .catch(function(){ return googleDict(text,sl,tl,idx+1); });
+}
+function googleGTX(text,sl,tl){
+  var url='https://translate.googleapis.com/translate_a/single?client=gtx&sl='+encodeURIComponent(sl)+'&tl='+encodeURIComponent(tl)+'&dt=t&ie=UTF-8&oe=UTF-8&q='+encodeURIComponent(text);
+  return getJSON(url,9000).then(function(d){ var r=parseSingle(d); r.engine='Google Translate'; return r; });
+}
+function myMemory(text,sl,tl){
+  var pair=(sl==='auto'?'en':sl)+'|'+tl;
+  var url='https://api.mymemory.translated.net/get?q='+encodeURIComponent(text)+'&langpair='+encodeURIComponent(pair);
+  return getJSON(url,9000).then(function(data){
+    var t=data && data.responseData && data.responseData.translatedText;
+    if(!t || /MYMEMORY WARNING|QUOTA|INVALID|NO QUERY/i.test(t)) throw new Error('mm-unusable');
+    return {text:t, detected:(data.responseData.detectedLanguage||null), engine:'MyMemory'};
+  });
+}
+function translateChunk(text,sl,tl,tgtCode){
+  return googleAT(text,sl,tl,0)
+    .catch(function(){ return googleDict(text,sl,tl,0); })
+    .catch(function(){ return googleGTX(text,sl,tl); })
+    .catch(function(){ return myMemory(text,sl,tl); })
+    .catch(function(){
+      var off=offlineBasic(text,tgtCode);
+      if(off) return off;
+      throw new Error('all-engines-down');
+    });
+}
+/* Split long text so it is translated fully, never cut */
+function chunkText(text){
+  var chunks=[], max=1500;
+  if(text.length<=max) return [text];
+  var parts=text.split(/(\n+)/), cur='';
+  parts.forEach(function(p){
+    if((cur+p).length>max){ if(cur) chunks.push(cur); cur=p; } else cur+=p;
+  });
+  if(cur) chunks.push(cur);
+  var out=[];
+  chunks.forEach(function(c){
+    while(c.length>max){
+      var cut=c.lastIndexOf('. ',max); if(cut<400) cut=c.lastIndexOf(' ',max); if(cut<400) cut=max;
+      out.push(c.slice(0,cut+1)); c=c.slice(cut+1);
+    }
+    if(c) out.push(c);
+  });
+  return out;
+}
+
+function doTranslate(){
+  var text=inputText.value;
+  charCount.textContent=text.length+' character'+(text.length===1?'':'s');
+  if(!text.trim()){
+    outputText.textContent='Your translation will appear here.';
+    outputText.classList.add('empty'); detectLabel.textContent=''; detectLabel.classList.remove('show');
+    pronBox.hidden=true; lastTranslation=''; lastRoute=null; engineLabel.textContent=''; setStatus(''); return;
+  }
+  var route=resolveRoute(text);
+  lastRoute=route;
+  var apiTgt=route.tgt==='hinglish' ? 'hi' : route.tgt;
+  var myId=++reqId;
+  /* Same language in and out — nothing to translate */
+  if(route.effSrc && route.effSrc===apiTgt && route.apiSrc!=='auto'){
+    lastDetected=route.effSrc; lastTranslation=text;
+    outputText.textContent=text; outputText.classList.remove('empty');
+    detectLabel.textContent=''; detectLabel.classList.remove('show');
+    routeLabel.textContent=langName(route.effSrc)+' → '+langName(route.tgt);
+    engineLabel.textContent=''; pronBox.hidden=true; setStatus('Same language — nothing to translate.');
+    return;
+  }
+  setStatus('Translating…',false,true);
+  var chunks=chunkText(text), results=[], chain=Promise.resolve();
+  chunks.forEach(function(c,idx){
+    chain=chain.then(function(){ return translateChunk(c, route.apiSrc, apiTgt, route.tgt).then(function(r){ results[idx]=r; }); });
+  });
+  chain.then(function(){
+    if(myId!==reqId) return;
+    var full=results.map(function(r){return r.text;}).join('');
+    var detected=route.script || (results[0] && results[0].detected) || route.effSrc || null;
+    if(detected==='iw') detected='he';
+    if(detected && detected.indexOf('-')>0 && !langName(detected)) detected=detected.split('-')[0];
+    lastDetected=detected;
+    var pron='';
+    if(route.tgt==='hinglish'){
+      lastTranslation=/[\u0900-\u097F]/.test(full) ? devaToRoman(full) : full;
+    } else {
+      lastTranslation=full;
+      if(/[\u0900-\u097F]/.test(full)) pron=devaToRoman(full);
+    }
+    outputText.textContent=lastTranslation; outputText.classList.remove('empty');
+    if(sourceSel.value==='auto' && detected){
+      detectLabel.textContent='Detected: '+langName(detected)+(route.hinglish?' · Hinglish':'');
+      detectLabel.classList.add('show');
+    } else { detectLabel.textContent=''; detectLabel.classList.remove('show'); }
+    routeLabel.textContent=(langName(detected||route.effSrc)||'Auto')+' → '+langName(route.tgt);
+    engineLabel.textContent=results[0] && results[0].engine ? 'via '+results[0].engine : '';
+    if(pronOn && pron && route.tgt!=='hinglish'){ pronText.textContent=pron; pronBox.hidden=false; }
+    else pronBox.hidden=true;
+    setStatus('');
+    pushHistory(text, lastTranslation, detected||route.effSrc||'auto', route.tgt);
+  }).catch(function(){
+    if(myId!==reqId) return;
+    setStatus('Could not translate — all translation services were unreachable. Check your internet and tap Translate again.', true);
+  });
+}
+function pushHistory(from,to,src,tgt){
+  if(!to) return;
+  if(history.length && history[0].from===from && history[0].to===to) return;
+  history.unshift({from:from,to:to,src:src,tgt:tgt});
+  if(history.length>8) history.pop();
+  var box=document.getElementById('historyList'), html='';
+  history.forEach(function(h,i){
+    html+='<div class="hist-item" data-i="'+i+'"><span class="langs">'+(langName(h.src)||'Auto')+' → '+langName(h.tgt)+'</span><div class="from"></div><div class="to"></div></div>';
+  });
+  box.innerHTML=html;
+  box.querySelectorAll('.hist-item').forEach(function(el){
+    var h=history[+el.getAttribute('data-i')];
+    el.querySelector('.from').textContent=h.from.length>90?h.from.slice(0,90)+'…':h.from;
+    el.querySelector('.to').textContent=h.to.length>110?h.to.slice(0,110)+'…':h.to;
+    el.addEventListener('click',function(){
+      inputText.value=h.from;
+      if(LANGS.some(function(l){return l.code===h.tgt;})){ targetSel.value=h.tgt; setSmart(false); markChips(); }
+      doTranslate(); window.scrollTo({top:0,behavior:'smooth'});
+    });
+  });
+}
+function swapLangs(){
+  var curTarget=targetSel.value;
+  var curSource=sourceSel.value==='auto' ? (lastDetected||'en') : sourceSel.value;
+  if(curSource==='hinglish') curSource='hi';
+  sourceSel.value=curTarget==='hinglish'?'hi':curTarget;
+  targetSel.value=curSource; setSmart(false); markChips();
+  if(lastTranslation){ inputText.value=lastTranslation; }
+  doTranslate();
+}
+function speak(text, langCode){
+  if(!text){ showToast('Nothing to listen to yet'); return; }
+  if(!('speechSynthesis' in window)){ showToast('Listen is not available on this device'); return; }
+  speechSynthesis.cancel();
+  var u=new SpeechSynthesisUtterance(text);
+  u.lang = langCode==='hinglish' ? 'hi-IN' : langCode;
+  speechSynthesis.speak(u);
+}
+function speakTarget(){ if(lastRoute) speak(lastTranslation, lastRoute.tgt); else showToast('Nothing to listen to yet'); }
+function speakSource(){ var r=lastRoute||resolveRoute(inputText.value||'x'); speak(inputText.value, lastDetected||r.effSrc||'en'); }
+function copyText(txt){
+  if(!txt){ showToast('Nothing to copy yet'); return; }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(function(){ showToast('Translation copied'); }).catch(function(){ fallbackCopy(txt); });
+  } else fallbackCopy(txt);
+}
+function fallbackCopy(txt){
+  var ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); showToast('Translation copied'); }catch(e){ showToast('Copy failed — long-press the text'); }
+  document.body.removeChild(ta);
+}
+
+/* Examples */
+var EXAMPLES=[
+  {label:'Hinglish → English (smart)', text:'Kal main Bangkok ja raha hoon, flight subah 9 baje hai. Tum airport aa sakte ho kya?'},
+  {label:'English → Hindi (smart)', text:'Thank you so much for your help yesterday. Let us meet tomorrow evening and finish this together.'},
+  {label:'Thai → English', text:'ขอบคุณมากครับ พรุ่งนี้เจอกันที่ร้านกาแฟตอนสิบโมงนะครับ', tgt:'en'},
+  {label:'Vietnamese → English', text:'Cảm ơn bạn nhiều nhé! Ngày mai mình gặp nhau ở quán cà phê lúc 10 giờ nha.', tgt:'en'},
+  {label:'Japanese → English', text:'昨日は本当にありがとうございました。明日また会いましょう。', tgt:'en'}
+];
+function buildExamples(){
+  var box=document.getElementById('examples'), html='';
+  EXAMPLES.forEach(function(e,i){ html+='<button class="ex" data-i="'+i+'"><b>'+e.label+'</b><span></span></button>'; });
+  box.innerHTML=html;
+  box.querySelectorAll('.ex').forEach(function(el){
+    var e=EXAMPLES[+el.getAttribute('data-i')];
+    el.querySelector('span').textContent=e.text;
+    el.addEventListener('click',function(){
+      inputText.value=e.text;
+      if(e.tgt){ targetSel.value=e.tgt; setSmart(false); } else { setSmart(true); }
+      markChips(); doTranslate();
+      document.querySelector('.panel').scrollIntoView({behavior:'smooth',block:'start'});
+    });
+  });
+}
+
+/* Wiring */
+fillSelects(); buildChips(); buildExamples(); updateSmartUI();
+inputText.addEventListener('input',function(){
+  charCount.textContent=inputText.value.length+' character'+(inputText.value.length===1?'':'s');
+  clearTimeout(debounce); debounce=setTimeout(doTranslate,650);
+});
+document.getElementById('translateBtn').addEventListener('click',doTranslate);
+document.getElementById('swapBtn').addEventListener('click',swapLangs);
+document.getElementById('clearBtn').addEventListener('click',function(){ inputText.value=''; doTranslate(); inputText.focus(); });
+document.getElementById('pasteBtn').addEventListener('click',function(){
+  if(navigator.clipboard && navigator.clipboard.readText){
+    navigator.clipboard.readText().then(function(t){
+      if(t){ inputText.value=t; doTranslate(); } else showToast('Clipboard is empty');
+    }).catch(function(){ showToast('Paste is blocked here — long-press the box to paste'); });
+  } else showToast('Paste is blocked here — long-press the box to paste');
+});
+document.getElementById('copyBtn').addEventListener('click',function(){ copyText(lastTranslation); });
+document.getElementById('speakOutBtn').addEventListener('click',speakTarget);
+document.getElementById('speakInBtn').addEventListener('click',speakSource);
+sourceSel.addEventListener('change',function(){ updateSmartUI(); doTranslate(); });
+targetSel.addEventListener('change',function(){ setSmart(false); markChips(); doTranslate(); });
+smartToggle.addEventListener('click',function(){ setSmart(!smartOn); doTranslate(); });
+pronToggle.addEventListener('click',function(){ setPron(!pronOn); doTranslate(); });
+
+/* Floating bar */
+document.getElementById('fbHome').addEventListener('click',function(){
+  window.scrollTo({top:0,behavior:'smooth'}); inputText.focus();
+});
+document.getElementById('fbSwap').addEventListener('click',swapLangs);
+document.getElementById('fbTranslate').addEventListener('click',function(){
+  doTranslate();
+  document.querySelector('.panel').scrollIntoView({behavior:'smooth',block:'start'});
+});
+document.getElementById('fbCopy').addEventListener('click',function(){ copyText(lastTranslation); });
+document.getElementById('fbSpeak').addEventListener('click',speakTarget);
+</script>
+</body>
+</html>
