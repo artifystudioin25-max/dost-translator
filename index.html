@@ -434,7 +434,7 @@ var sourceSel=document.getElementById('sourceSel'), targetSel=document.getElemen
     smartNote=document.getElementById('smartNote');
 
 var smartOn=true, pronOn=true;
-var lastDetected=null, lastTranslation='', lastRoute=null, history=[], debounce=null, reqId=0;
+var lastDetected=null, lastTranslation='', lastRoute=null, transHistory=[], debounce=null, reqId=0, instantPhrase=null;
 
 function langName(code){ if(!code) return ''; for(var i=0;i<LANGS.length;i++){ if(LANGS[i].code===code) return LANGS[i].name; } return code; }
 function fillSelects(){
@@ -505,6 +505,23 @@ function setStatus(msg,err,spin){
   statusText.innerHTML='';
   if(spin){ var s=document.createElement('span'); s.className='spin'; statusText.appendChild(s); }
   if(msg) statusText.appendChild(document.createTextNode(msg));
+}
+
+/* Instant display for curated preset phrases (local SUGGEST_TABLE, no
+   network). The live translate still runs after it to confirm/refresh
+   the result, so a slow or failed network never leaves the user
+   waiting for a phrase we already know. */
+function showCurated(text, tgt, pron){
+  lastTranslation=text;
+  lastDetected='en';
+  lastRoute={apiSrc:'auto', effSrc:'en', tgt:tgt, hinglish:false, script:null};
+  outputText.textContent=text; outputText.classList.remove('empty');
+  routeLabel.textContent='English → '+langName(tgt);
+  engineLabel.textContent='Saved phrase';
+  detectLabel.textContent=''; detectLabel.classList.remove('show');
+  if(pronOn && pron){ pronText.textContent=pron; pronBox.hidden=false; }
+  else pronBox.hidden=true;
+  setStatus('');
 }
 
 /* ---------- Devanagari -> Roman (for Hinglish output + Hindi pronunciation) ---------- */
@@ -629,6 +646,12 @@ function offlineBasic(text, tgt){
      3. client=gtx (works from some networks even when others block).
      4. MyMemory (quota warnings rejected, never shown as output).
      5. The offline basics dictionary above.
+   SPEED: Google client=at and MyMemory are fired TOGETHER and the
+   first success wins (firstSuccess) — the user never waits through a
+   full timeout on one engine before the other is even tried. Only if
+   both fail do dict-chrome-ex / gtx run, then offline basics. Recent
+   translations are also cached in memory (T_CACHE, 50 entries), so
+   repeating the same phrase returns instantly with no network.
    First success wins; the engine that answered is shown under the
    translation so a failure is never silent again. */
 var AT_HOSTS=['https://translate.googleapis.com','https://clients5.google.com','https://translate.google.com'];
@@ -698,16 +721,43 @@ function myMemory(text,sl,tl){
     return {text:t, detected:(data.responseData.detectedLanguage||null), engine:'MyMemory'};
   });
 }
+/* First fulfilled promise wins; a rejection only matters if every
+   racer rejects (then it rejects with the first error). Losers keep
+   running but their late results/rejections are ignored — and their
+   rejections are handled here, so nothing is ever unhandled. */
+function firstSuccess(promises){
+  return new Promise(function(resolve, reject){
+    var pending=promises.length, errors=[];
+    if(!pending){ reject(new Error('no-racers')); return; }
+    promises.forEach(function(p){
+      Promise.resolve(p).then(resolve, function(e){
+        errors.push(e);
+        if(--pending===0) reject(errors[0]||new Error('all-failed'));
+      });
+    });
+  });
+}
+/* In-memory cache of recent translations: same text + languages =
+   instant answer, no network. FIFO, 50 entries. */
+var T_CACHE={}, T_CACHE_KEYS=[];
+function cacheGet(text,sl,tl){ return T_CACHE[sl+'|'+tl+'|'+text]||null; }
+function cachePut(text,sl,tl,r){
+  var k=sl+'|'+tl+'|'+text;
+  if(!T_CACHE[k]){ T_CACHE_KEYS.push(k); if(T_CACHE_KEYS.length>50){ delete T_CACHE[T_CACHE_KEYS.shift()]; } }
+  T_CACHE[k]=r;
+}
 function translateChunk(text,sl,tl,tgtCode){
-  return googleAT(text,sl,tl,0)
+  var hit=cacheGet(text,sl,tl);
+  if(hit) return Promise.resolve(hit);
+  return firstSuccess([googleAT(text,sl,tl,0), myMemory(text,sl,tl)])
     .catch(function(){ return googleDict(text,sl,tl,0); })
     .catch(function(){ return googleGTX(text,sl,tl); })
-    .catch(function(){ return myMemory(text,sl,tl); })
     .catch(function(){
       var off=offlineBasic(text,tgtCode);
       if(off) return off;
       throw new Error('all-engines-down');
-    });
+    })
+    .then(function(r){ cachePut(text,sl,tl,r); return r; });
 }
 /* Split long text so it is translated fully, never cut */
 function chunkText(text){
@@ -778,27 +828,38 @@ function doTranslate(){
     engineLabel.textContent=results[0] && results[0].engine ? 'via '+results[0].engine : '';
     if(pronOn && pron && route.tgt!=='hinglish'){ pronText.textContent=pron; pronBox.hidden=false; }
     else pronBox.hidden=true;
+    instantPhrase=null;
     renderSuggestions(lastTranslation, route.tgt, text);
     setStatus('');
     pushHistory(text, lastTranslation, detected||route.effSrc||'auto', route.tgt);
   }).catch(function(){
     if(myId!==reqId) return;
-    hideSuggest();
-    setStatus('Could not translate — all translation services were unreachable. Check your internet and tap Translate again.', true);
+    /* Do NOT hide suggestions on a network failure: preset phrases
+       come from the local SUGGEST_TABLE and Thai generic variants
+       only need the last good translation. renderSuggestions hides
+       the panel itself when there is genuinely nothing to show. */
+    renderSuggestions(lastTranslation, route.tgt, text);
+    if(instantPhrase && normKey(text)===normKey(instantPhrase.en) && route.tgt===instantPhrase.tgt){
+      /* A curated phrase is already showing — the live check failed,
+         but the saved translation stays. No scary error. */
+      setStatus('Showing saved phrase — live check unavailable right now.', false);
+    } else {
+      setStatus('Could not translate — all translation services were unreachable. Check your internet and tap Translate again.', true);
+    }
   });
 }
 function pushHistory(from,to,src,tgt){
   if(!to) return;
-  if(history.length && history[0].from===from && history[0].to===to) return;
-  history.unshift({from:from,to:to,src:src,tgt:tgt});
-  if(history.length>8) history.pop();
+  if(transHistory.length && transHistory[0].from===from && transHistory[0].to===to) return;
+  transHistory.unshift({from:from,to:to,src:src,tgt:tgt});
+  if(transHistory.length>8) transHistory.pop();
   var box=document.getElementById('historyList'), html='';
-  history.forEach(function(h,i){
+  transHistory.forEach(function(h,i){
     html+='<div class="hist-item" data-i="'+i+'"><span class="langs">'+(langName(h.src)||'Auto')+' → '+langName(h.tgt)+'</span><div class="from"></div><div class="to"></div></div>';
   });
   box.innerHTML=html;
   box.querySelectorAll('.hist-item').forEach(function(el){
-    var h=history[+el.getAttribute('data-i')];
+    var h=transHistory[+el.getAttribute('data-i')];
     el.querySelector('.from').textContent=h.from.length>90?h.from.slice(0,90)+'…':h.from;
     el.querySelector('.to').textContent=h.to.length>110?h.to.slice(0,110)+'…':h.to;
     el.addEventListener('click',function(){
@@ -1039,6 +1100,15 @@ function buildPhraseChips(){
       var p=SUGGEST_PHRASES[+ch.getAttribute('data-i')];
       inputText.value=p.en;
       targetSel.value='th'; setSmart(false); markChips();
+      /* Show the curated translation + suggestions INSTANTLY from the
+         local SUGGEST_TABLE — no network wait at all. The live
+         translate still runs in the background to confirm/refresh it. */
+      var tab=SUGGEST_TABLE['th'] && SUGGEST_TABLE['th'][p.key];
+      if(tab && tab.warm){
+        instantPhrase={en:p.en, tgt:'th'};
+        showCurated(tab.warm.t, 'th', tab.warm.p||'');
+      }
+      renderSuggestions('', 'th', p.en);
       doTranslate();
       document.querySelector('.panel').scrollIntoView({behavior:'smooth',block:'start'});
     });
