@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <link rel="icon" href="data:," />
-<title>Chiku's Translator</title>
+<title>Translator App</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -119,6 +119,19 @@
   .pron{margin-top:14px;border-top:1px dashed var(--stroke2);padding-top:11px;font-size:14px;line-height:1.55;color:var(--muted);
     font-family:"Noto Sans",sans-serif}
   .pron b{color:var(--ink);font-family:"Manrope",sans-serif;font-size:11px;text-transform:uppercase;letter-spacing:.08em;display:block;margin-bottom:3px}
+  /* ---- tone suggestions ---- */
+  .suggest{margin-top:14px;border-top:1px dashed var(--stroke2);padding-top:12px}
+  .sug-head{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}
+  .sug-head b{font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+  .sug-head span{font-size:12px;color:var(--faint);font-weight:600}
+  .sug-item{padding:11px 2px;border-top:1px solid var(--stroke2)}
+  .sug-item:first-of-type{border-top:0}
+  .sug-tag{font-size:11px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:.06em}
+  .sug-row{display:flex;align-items:flex-start;gap:8px;margin-top:3px}
+  .sug-text{flex:1;font-size:17px;line-height:1.55;font-weight:600;cursor:pointer;font-family:"Noto Sans",system-ui,sans-serif}
+  .sug-listen{flex:none;width:34px;height:34px}
+  .sug-pron{font-size:13.5px;color:var(--muted);margin-top:3px;font-family:"Noto Sans",sans-serif;font-style:italic}
+  .sug-note{font-size:12px;color:var(--faint);line-height:1.5;margin:8px 0 0;font-family:"Noto Sans",sans-serif}
   .meta{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;color:var(--faint);font-size:12.5px;flex-wrap:wrap;font-weight:600}
   .route{font-weight:700;color:var(--muted)}
 
@@ -236,6 +249,9 @@
   <p class="label"><b>Quick target</b> — tap a language to translate into it</p>
   <div class="chips" id="priorityChips"></div>
 
+  <p class="label"><b>Say it sweet</b> — tap a phrase, it translates into Thai with tone options</p>
+  <div class="chips" id="phraseChips"></div>
+
   <section class="panel glass" aria-label="Translator">
     <div class="langbar">
       <div class="selwrap">
@@ -287,6 +303,11 @@
       </div>
       <div class="output empty" id="outputText">Your translation will appear here.</div>
       <div class="pron" id="pronBox" hidden><b>Pronunciation</b><span id="pronText"></span></div>
+      <div class="suggest" id="suggestBox" hidden>
+        <div class="sug-head"><b>Suggestions</b><span>Tap one to copy it</span></div>
+        <div id="suggestList"></div>
+        <p class="sug-note">Tone options are built from the translation above — they are not translated separately.</p>
+      </div>
       <div class="meta"><span class="route" id="routeLabel">Smart target is on</span><span id="engineLabel"></span></div>
     </div>
   </section>
@@ -714,7 +735,7 @@ function doTranslate(){
   if(!text.trim()){
     outputText.textContent='Your translation will appear here.';
     outputText.classList.add('empty'); detectLabel.textContent=''; detectLabel.classList.remove('show');
-    pronBox.hidden=true; lastTranslation=''; lastRoute=null; engineLabel.textContent=''; setStatus(''); return;
+    pronBox.hidden=true; lastTranslation=''; lastRoute=null; engineLabel.textContent=''; hideSuggest(); setStatus(''); return;
   }
   var route=resolveRoute(text);
   lastRoute=route;
@@ -726,7 +747,7 @@ function doTranslate(){
     outputText.textContent=text; outputText.classList.remove('empty');
     detectLabel.textContent=''; detectLabel.classList.remove('show');
     routeLabel.textContent=langName(route.effSrc)+' → '+langName(route.tgt);
-    engineLabel.textContent=''; pronBox.hidden=true; setStatus('Same language — nothing to translate.');
+    engineLabel.textContent=''; pronBox.hidden=true; hideSuggest(); setStatus('Same language — nothing to translate.');
     return;
   }
   setStatus('Translating…',false,true);
@@ -757,10 +778,12 @@ function doTranslate(){
     engineLabel.textContent=results[0] && results[0].engine ? 'via '+results[0].engine : '';
     if(pronOn && pron && route.tgt!=='hinglish'){ pronText.textContent=pron; pronBox.hidden=false; }
     else pronBox.hidden=true;
+    renderSuggestions(lastTranslation, route.tgt, text);
     setStatus('');
     pushHistory(text, lastTranslation, detected||route.effSrc||'auto', route.tgt);
   }).catch(function(){
     if(myId!==reqId) return;
+    hideSuggest();
     setStatus('Could not translate — all translation services were unreachable. Check your internet and tap Translate again.', true);
   });
 }
@@ -843,8 +866,242 @@ function buildExamples(){
   });
 }
 
+/* ---------- Suggestions (tone options) ----------
+   Modelled on the Gemini screenshot Sahil shared: 3 tone versions of
+   one translation — Warm & sweet, Playful & flirty, Short & simple —
+   each with a pronunciation line. Honest limit: free translate
+   endpoints cannot do tone control, so these versions are NOT separate
+   translations. They are built two ways only:
+     1. Hand-written tables for 8 romantic phrases in th/vi/hi/en
+        (Thai uses ครับ — male speaker — and ที่รัก / คนสวย).
+     2. Safe string transforms on Thai output (…ครับ → …ครับที่รัก
+        for warm; นะครับ → ครับ for short). No other language gets
+        generic transforms — guessing at tone there would invent text.
+   Any other input/target shows no Suggestions panel at all. */
+var SUGGEST_PHRASES=[
+  {key:'hope-like', en:'I hope you like it, my love'},
+  {key:'good-morning', en:'Good morning'},
+  {key:'miss-you', en:'I miss you'},
+  {key:'thank-you', en:'Thank you'},
+  {key:'how-are-you', en:'How are you?'},
+  {key:'see-you-soon', en:'See you soon'},
+  {key:'take-care', en:'Take care'},
+  {key:'good-night', en:'Good night'}
+];
+/* t = variant text, p = pronunciation line (romanization).
+   p is '' where the script is already Roman (vi/en) or where the
+   app can romanize it itself (hi via devaToRoman). */
+var SUGGEST_TABLE={
+th:{
+  'hope-like':{
+    warm:{t:'หวังว่าคุณจะชอบนะครับที่รัก', p:'Wang wa khun cha chop na khrap thirak'},
+    playful:{t:'หวังว่าที่รักจะชอบนะครับ... ตั้งใจส่งให้คุณดูคนเดียวเลย', p:'Wang wa thirak cha chop na khrap... Tangchai song hai khun du khon diao loei'},
+    short:{t:'หวังว่าชอบนะครับที่รัก', p:'Wang wa chop na khrap thirak'}},
+  'good-morning':{
+    warm:{t:'สวัสดีตอนเช้าครับที่รัก', p:'Sawatdi ton chao khrap thirak'},
+    playful:{t:'ตื่นแล้วครับคนสวย', p:'Tuen laew khrap khon suai'},
+    short:{t:'สวัสดีตอนเช้าครับ', p:'Sawatdi ton chao khrap'}},
+  'miss-you':{
+    warm:{t:'คิดถึงคุณมากครับที่รัก', p:'Khit thueng khun mak khrap thirak'},
+    playful:{t:'คิดถึงจนใจจะขาดแล้วครับ', p:'Khit thueng jon jai cha khat laew khrap'},
+    short:{t:'คิดถึงครับ', p:'Khit thueng khrap'}},
+  'thank-you':{
+    warm:{t:'ขอบคุณมากครับที่รัก', p:'Khop khun mak khrap thirak'},
+    playful:{t:'ขอบคุณนะครับคนสวย', p:'Khop khun na khrap khon suai'},
+    short:{t:'ขอบคุณครับ', p:'Khop khun khrap'}},
+  'how-are-you':{
+    warm:{t:'คุณสบายดีไหมครับที่รัก', p:'Khun sabai di mai khrap thirak'},
+    playful:{t:'สบายดีไหมครับคนสวย', p:'Sabai di mai khrap khon suai'},
+    short:{t:'สบายดีไหมครับ', p:'Sabai di mai khrap'}},
+  'see-you-soon':{
+    warm:{t:'แล้วเจอกันเร็วๆ นี้นะครับที่รัก', p:'Laew joe gan reo reo ni na khrap thirak'},
+    playful:{t:'เจอกันเร็วๆ นะครับ คิดถึงแล้ว', p:'Joe gan reo reo na khrap, khit thueng laew'},
+    short:{t:'แล้วเจอกันครับ', p:'Laew joe gan khrap'}},
+  'take-care':{
+    warm:{t:'ดูแลตัวเองดีๆ นะครับที่รัก', p:'Dulae tua eng di di na khrap thirak'},
+    playful:{t:'ดูแลตัวเองด้วยนะครับคนสวย', p:'Dulae tua eng duai na khrap khon suai'},
+    short:{t:'ดูแลตัวเองนะครับ', p:'Dulae tua eng na khrap'}},
+  'good-night':{
+    warm:{t:'ราตรีสวัสดิ์ครับที่รัก', p:'Rattri sawat khrap thirak'},
+    playful:{t:'ฝันดีนะครับคนสวย', p:'Fan di na khrap khon suai'},
+    short:{t:'ราตรีสวัสดิ์ครับ', p:'Rattri sawat khrap'}}
+},
+vi:{
+  'hope-like':{
+    warm:{t:'Anh hy vọng em sẽ thích nó, em yêu', p:''},
+    playful:{t:'Hy vọng em thích nhé, em yêu — anh chọn riêng cho em đấy', p:''},
+    short:{t:'Hy vọng em thích nhé', p:''}},
+  'good-morning':{
+    warm:{t:'Chào buổi sáng, em yêu', p:''},
+    playful:{t:'Buổi sáng tốt lành nhé, em yêu', p:''},
+    short:{t:'Chào buổi sáng', p:''}},
+  'miss-you':{
+    warm:{t:'Anh nhớ em nhiều lắm', p:''},
+    playful:{t:'Nhớ em đến phát điên rồi', p:''},
+    short:{t:'Anh nhớ em', p:''}},
+  'thank-you':{
+    warm:{t:'Cảm ơn em nhiều nhé', p:''},
+    playful:{t:'Cảm ơn em yêu nhé', p:''},
+    short:{t:'Cảm ơn em', p:''}},
+  'how-are-you':{
+    warm:{t:'Em khỏe không?', p:''},
+    playful:{t:'Em khỏe không, em yêu?', p:''},
+    short:{t:'Khỏe không em?', p:''}},
+  'see-you-soon':{
+    warm:{t:'Sớm gặp lại em nhé', p:''},
+    playful:{t:'Gặp nhau sớm nhé, anh nhớ em rồi', p:''},
+    short:{t:'Gặp lại sớm nhé', p:''}},
+  'take-care':{
+    warm:{t:'Em giữ gìn sức khỏe nhé', p:''},
+    playful:{t:'Nhớ giữ sức khỏe nhé, em yêu', p:''},
+    short:{t:'Giữ sức khỏe nhé', p:''}},
+  'good-night':{
+    warm:{t:'Chúc em ngủ ngon', p:''},
+    playful:{t:'Ngủ ngon nhé, mơ đẹp nhé em yêu', p:''},
+    short:{t:'Ngủ ngon nhé', p:''}}
+},
+hi:{
+  'hope-like':{
+    warm:{t:'मुझे उम्मीद है तुम्हें यह पसंद आएगा, मेरी जान', p:''},
+    playful:{t:'उम्मीद है पसंद आएगा — खास तुम्हारे लिए चुना है, जान', p:''},
+    short:{t:'उम्मीद है पसंद आएगा', p:''}},
+  'good-morning':{
+    warm:{t:'सुप्रभात, मेरी जान', p:''},
+    playful:{t:'सुप्रभात, जान', p:''},
+    short:{t:'सुप्रभात', p:''}},
+  'miss-you':{
+    warm:{t:'मुझे तुम्हारी बहुत याद आ रही है', p:''},
+    playful:{t:'बहुत याद आ रही है, जान', p:''},
+    short:{t:'तुम्हारी याद आ रही है', p:''}},
+  'thank-you':{
+    warm:{t:'बहुत-बहुत धन्यवाद, मेरी जान', p:''},
+    playful:{t:'धन्यवाद, जान', p:''},
+    short:{t:'धन्यवाद', p:''}},
+  'how-are-you':{
+    warm:{t:'तुम कैसी हो, मेरी जान?', p:''},
+    playful:{t:'कैसी हो, जान?', p:''},
+    short:{t:'कैसी हो?', p:''}},
+  'see-you-soon':{
+    warm:{t:'जल्द मिलते हैं, मेरी जान', p:''},
+    playful:{t:'जल्द मिलते हैं — याद आ रही है, जान', p:''},
+    short:{t:'जल्द मिलते हैं', p:''}},
+  'take-care':{
+    warm:{t:'अपना ख्याल रखना, मेरी जान', p:''},
+    playful:{t:'अपना ख्याल रखना, जान', p:''},
+    short:{t:'अपना ख्याल रखना', p:''}},
+  'good-night':{
+    warm:{t:'शुभ रात्रि, मेरी जान', p:''},
+    playful:{t:'मीठे सपने, जान', p:''},
+    short:{t:'शुभ रात्रि', p:''}}
+},
+en:{
+  'hope-like':{
+    warm:{t:'I hope you like it, my love', p:''},
+    playful:{t:'I hope you like it, my love — I picked it just for you', p:''},
+    short:{t:'Hope you like it, my love', p:''}},
+  'good-morning':{
+    warm:{t:'Good morning, my love', p:''},
+    playful:{t:'Good morning, gorgeous', p:''},
+    short:{t:'Morning, love', p:''}},
+  'miss-you':{
+    warm:{t:'I miss you so much, my love', p:''},
+    playful:{t:'I miss you like crazy', p:''},
+    short:{t:'Miss you', p:''}},
+  'thank-you':{
+    warm:{t:'Thank you so much, my love', p:''},
+    playful:{t:'Thank you, gorgeous', p:''},
+    short:{t:'Thanks, love', p:''}},
+  'how-are-you':{
+    warm:{t:'How are you, my love?', p:''},
+    playful:{t:'How are you doing, gorgeous?', p:''},
+    short:{t:'How are you?', p:''}},
+  'see-you-soon':{
+    warm:{t:'See you soon, my love', p:''},
+    playful:{t:'See you soon — I already miss you', p:''},
+    short:{t:'See you soon', p:''}},
+  'take-care':{
+    warm:{t:'Take care of yourself, my love', p:''},
+    playful:{t:'Take care, gorgeous', p:''},
+    short:{t:'Take care', p:''}},
+  'good-night':{
+    warm:{t:'Good night, my love', p:''},
+    playful:{t:'Sweet dreams, gorgeous', p:''},
+    short:{t:'Good night', p:''}}
+}
+};
+var SUG_KIND_LABEL={warm:'Warm & sweet', playful:'Playful & flirty', short:'Short & simple'};
+function buildPhraseChips(){
+  var box=document.getElementById('phraseChips'), html='';
+  SUGGEST_PHRASES.forEach(function(p){ html+='<button class="chip glass-soft" data-i="'+SUGGEST_PHRASES.indexOf(p)+'">'+p.en+'</button>'; });
+  box.innerHTML=html;
+  box.querySelectorAll('.chip').forEach(function(ch){
+    ch.addEventListener('click',function(){
+      var p=SUGGEST_PHRASES[+ch.getAttribute('data-i')];
+      inputText.value=p.en;
+      targetSel.value='th'; setSmart(false); markChips();
+      doTranslate();
+      document.querySelector('.panel').scrollIntoView({behavior:'smooth',block:'start'});
+    });
+  });
+}
+function hideSuggest(){
+  var b=document.getElementById('suggestBox');
+  if(b){ b.hidden=true; document.getElementById('suggestList').innerHTML=''; }
+}
+/* Safe generic Thai tone transforms on the base translation.
+   Only two patterns, both structural and safe: add ที่รัก after a
+   trailing ครับ (warm), drop นะ before a trailing ครับ (short).
+   No pronunciation line here — romanizing arbitrary Thai text by
+   hand would be guessing. */
+function thaiGenericVariants(base){
+  var out=[];
+  if(!/ที่รัก/.test(base)){
+    var m=base.match(/^(.*?)(ครับ)([.!?…。]?)$/);
+    if(m) out.push({kind:'warm', text:m[1]+m[2]+'ที่รัก'+m[3], pron:''});
+  }
+  if(/นะครับ/.test(base)) out.push({kind:'short', text:base.replace('นะครับ','ครับ'), pron:''});
+  return out;
+}
+function renderSuggestions(base, tgt, rawInput){
+  var box=document.getElementById('suggestBox'), list=document.getElementById('suggestList');
+  var variants=[];
+  var key=normKey(rawInput), phrase=null;
+  SUGGEST_PHRASES.forEach(function(p){ if(normKey(p.en)===key) phrase=p; });
+  if(phrase && SUGGEST_TABLE[tgt] && SUGGEST_TABLE[tgt][phrase.key]){
+    var tab=SUGGEST_TABLE[tgt][phrase.key];
+    ['warm','playful','short'].forEach(function(kind){
+      if(tab[kind]) variants.push({kind:kind, text:tab[kind].t, pron:tab[kind].p||''});
+    });
+  } else if(tgt==='th'){
+    variants=thaiGenericVariants(base);
+  }
+  if(!variants.length){ box.hidden=true; list.innerHTML=''; return; }
+  list.innerHTML='';
+  variants.forEach(function(v){
+    var item=document.createElement('div'); item.className='sug-item';
+    var tag=document.createElement('span'); tag.className='sug-tag';
+    tag.textContent=SUG_KIND_LABEL[v.kind]||v.kind;
+    var row=document.createElement('div'); row.className='sug-row';
+    var txt=document.createElement('div'); txt.className='sug-text'; txt.textContent=v.text;
+    txt.addEventListener('click',function(){ copyText(v.text); });
+    var spk=document.createElement('button'); spk.className='iconbtn sug-listen'; spk.title='Listen'; spk.setAttribute('aria-label','Listen to suggestion');
+    spk.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/></svg>';
+    spk.addEventListener('click',function(){ speak(v.text, tgt); });
+    row.appendChild(txt); row.appendChild(spk);
+    item.appendChild(tag); item.appendChild(row);
+    var pron='';
+    if(pronOn){
+      if(v.pron) pron=v.pron;
+      else if(tgt==='hi') pron=devaToRoman(v.text);
+    }
+    if(pron){ var pr=document.createElement('div'); pr.className='sug-pron'; pr.textContent=pron; item.appendChild(pr); }
+    list.appendChild(item);
+  });
+  box.hidden=false;
+}
+
 /* Wiring */
-fillSelects(); buildChips(); buildExamples(); updateSmartUI();
+fillSelects(); buildChips(); buildExamples(); buildPhraseChips(); updateSmartUI();
 inputText.addEventListener('input',function(){
   charCount.textContent=inputText.value.length+' character'+(inputText.value.length===1?'':'s');
   clearTimeout(debounce); debounce=setTimeout(doTranslate,650);
